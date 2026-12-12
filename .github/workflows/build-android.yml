@@ -24,6 +24,9 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Gradle Önbellek Kur
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Capacitor Paketlerini Kur
         run: npm install
 
@@ -33,6 +36,7 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+          sed -i 's|mavenCentral()|maven { url "https://maven-central.storage-download.googleapis.com/maven2" }\n        mavenCentral()|g' android/build.gradle
 
       - name: Uygulama İkonunu Tüm Android Çözünürlüklerine Uygula
         run: |
@@ -48,13 +52,13 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --max-workers=2
+          ./gradlew assembleDebug --max-workers=1
 
       - name: Release AAB (Play Store) Derle
         working-directory: android
-        run: ./gradlew bundleRelease --max-workers=2
+        run: ./gradlew bundleRelease --max-workers=1
 
-      - name: Keystore Varsa AAB ve APK İmzala
+      - name: Keystore Varsa AAB İmzala
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -62,13 +66,14 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
+            ALIAS="${KEY_ALIAS:-kampus-key}"
             echo "$KEYSTORE_BASE64" | base64 --decode > release-key.jks
             jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
               -keystore release-key.jks \
               -storepass "$KEYSTORE_PASSWORD" \
               -keypass "$KEY_PASSWORD" \
               android/app/build/outputs/bundle/release/app-release.aab \
-              "$KEY_ALIAS"
+              "$ALIAS"
             cp android/app/build/outputs/bundle/release/app-release.aab android/app/build/outputs/bundle/release/app-release-signed.aab
             rm -f release-key.jks
           fi

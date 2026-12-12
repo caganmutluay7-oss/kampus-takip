@@ -1,0 +1,82 @@
+name: Android APK & AAB Derle (İmzalı)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Depoyu İndir
+        uses: actions/checkout@v4
+
+      - name: Node.js Kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Java 17 Kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Capacitor Paketlerini Kur
+        run: npm install
+
+      - name: Android Projesini Oluştur ve Eşitle
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Uygulama İkonunu Kopyala
+        run: |
+          mkdir -p android/app/src/main/res/mipmap-xxxhdpi
+          cp www/icon-512.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          cp www/icon-512.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
+
+      - name: Debug APK Derle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Release AAB (Play Store) Derle
+        working-directory: android
+        run: ./gradlew bundleRelease
+
+      - name: Keystore Varsa AAB ve APK İmzala
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > release-key.jks
+            jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
+              -keystore release-key.jks \
+              -storepass "$KEYSTORE_PASSWORD" \
+              -keypass "$KEY_PASSWORD" \
+              android/app/build/outputs/bundle/release/app-release.aab \
+              "$KEY_ALIAS"
+            cp android/app/build/outputs/bundle/release/app-release.aab android/app/build/outputs/bundle/release/app-release-signed.aab
+            rm -f release-key.jks
+          fi
+
+      - name: APK Dosyasını Yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: KampusTakip-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Play Store AAB Dosyasını Yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: KampusTakip-PlayStore-AAB
+          path: android/app/build/outputs/bundle/release/*.aab

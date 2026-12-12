@@ -1,0 +1,8 @@
+{
+  "appId": "com.kampustakip.app",
+  "appName": "Kampus Takip",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
